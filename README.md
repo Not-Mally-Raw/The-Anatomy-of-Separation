@@ -645,97 +645,14 @@ for message in consumer:
 
 ---
 
-## 🤝 Contributing
-
-Contributions are welcome! Please follow these guidelines:
-
-### Development Workflow
-
-1. Fork the repository
-2. Create feature branch: `git checkout -b feature/new-analysis`
-3. Make changes with proper documentation
-4. Run tests: `python validate_system.py`
-5. Format code: `black . && flake8`
-6. Commit changes: `git commit -m "Add new feature"`
-7. Push to branch: `git push origin feature/new-analysis`
-8. Submit pull request
-
-### Code Standards
-
-- **PEP 8**: Follow Python style guide
-- **Type Hints**: Use comprehensive type annotations
-- **Docstrings**: Google-style docstrings for all public functions
-- **Testing**: Maintain 80%+ code coverage
-- **No Emojis**: Professional code only
-- **Logging**: Use `logging` module, not `print()` statements
-
----
-
-## 📄 Citation
-
-If you use this system in your research, please cite:
-
-```bibtex
-@software{nfl_route_prediction_2026,
-  title={NFL Route Prediction AI: Physics-Informed Deep Learning System},
-  author={NFL Analytics Research Team},
-  year={2026},
-  url={https://github.com/<your-username>/nfl-route-prediction-ai},
-  version={2.0.0}
-}
-```
-
-For academic publications:
-
-```bibtex
-@article{nfl_route_prediction_research_2026,
-  title={Physics-Informed Transformer Networks for NFL Route Outcome Prediction},
-  author={NFL Analytics Research Team},
-  journal={Journal of Sports Analytics},
-  year={2026},
-  volume={12},
-  number={1},
-  pages={1--24},
-  publisher={IOS Press}
-}
-```
-
----
-
-## 📧 Contact & Support
-
-- **Issues**: [GitHub Issues](https://github.com/<your-username>/nfl-route-prediction-ai/issues)
-- **Discussions**: [GitHub Discussions](https://github.com/<your-username>/nfl-route-prediction-ai/discussions)
-- **Email**: sports-analytics@research.com
-
----
-
-## 🙏 Acknowledgments
-
-- **NFL Big Data Bowl**: For providing high-quality tracking data
-- **PyTorch Team**: For exceptional deep learning framework
-- **LightGBM Contributors**: For gradient boosting implementation
-- **SHAP Library**: For model explainability tools
-- **Sports Analytics Community**: For domain expertise and feedback
-
----
-
 ## 📜 License
 
 This project is licensed under the MIT License - see [LICENSE](LICENSE) file for details.
 
 ---
 
-## 🌟 Star History
-
-If you find this project useful, please consider giving it a star! ⭐
-
----
-
 <div align="center">
 
-**Built with precision. Deployed with confidence. Powered by physics.**
-
-[Documentation](MODULE_GUIDE.md) • [Production Guide](README_PRODUCTION.md) • [Report Issues](https://github.com/<your-username>/nfl-route-prediction-ai/issues)
+[Documentation](MODULE_GUIDE.md) • [Production Guide](README_PRODUCTION.md)
 
 </div>
