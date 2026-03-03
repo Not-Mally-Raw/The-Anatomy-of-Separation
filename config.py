@@ -4,8 +4,8 @@ NFL Route Prediction System - Configuration Module
 Centralized configuration management for production deployment.
 Supports environment-specific settings and parameter tuning.
 
-Author: NFL Analytics Research Team
-Version: 2.0.0
+Author: Spandan Kewte
+Version: 1.0.0
 """
 
 import os
@@ -18,15 +18,14 @@ import yaml
 @dataclass
 class DataConfig:
     """Data source and preprocessing configuration."""
-    
-    data_dir: Path = Path('/opt/anaconda3/nfl-ieee-paper/data')
-    output_dir: Path = Path('/opt/anaconda3/nfl-ieee-paper/output')
-    model_dir: Path = Path('/opt/anaconda3/nfl-ieee-paper/models')
+    base_dir: Path = Path('/opt/anaconda3/nfl-ieee-paper')
+    data_dir: Path = base_dir / 'data' / '114239_nfl_competition_files_published_analytics_final'
+    output_dir: Path = base_dir / 'output'
+    model_dir: Path = base_dir / 'models'
     
     # Data loading
-    tracking_pattern: str = 'tracking_week_*.csv'
-    plays_file: str = 'plays.csv'
-    players_file: str = 'players.csv'
+    tracking_pattern: str = 'train/input_2023_w*.csv'
+    supplementary_file: str = 'supplementary_data.csv'
     
     # Preprocessing
     smoothing_window: int = 7
@@ -126,11 +125,11 @@ class ModelConfig:
 class ContextualConfig:
     """Contextual feature extraction configuration."""
     
-    # Coverage detection
+    # Coverage detection (mapping from supplementary_data.team_coverage_type)
     coverage_types: List[str] = field(
         default_factory=lambda: [
-            'Cover 0', 'Cover 1', 'Cover 2', 'Cover 3',
-            'Cover 4', 'Cover 6', 'Man', 'Zone'
+            'COVER_0_MAN', 'COVER_1_MAN', 'COVER_2_MAN', 'COVER_2_ZONE',
+            'COVER_3_ZONE', 'COVER_4_ZONE', 'COVER_6_ZONE', 'PREVENT'
         ]
     )
     
@@ -160,14 +159,14 @@ class ContextualConfig:
 class ArchetypeConfig:
     """Player archetype classification configuration."""
     
-    # WR archetypes
+    # WR archetypes (maps to Offensive Coverage roles in pff_role where applicable, or custom tracking logic)
     wr_archetypes: List[str] = field(
         default_factory=lambda: [
             'Phantom', 'Track Star', 'Possession', 'Jump Ball'
         ]
     )
     
-    # DB archetypes
+    # DB archetypes (maps to Defensive Coverage roles)
     db_archetypes: List[str] = field(
         default_factory=lambda: [
             'Lockdown', 'Zone Specialist', 'Press Man', 'Ball Hawk'

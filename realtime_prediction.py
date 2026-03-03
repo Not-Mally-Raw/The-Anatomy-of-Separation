@@ -5,8 +5,8 @@ Real-Time Route Outcome Prediction
 Live probability models and optimal throw-timing recommendations
 for in-game decision support.
 
-Author: NFL Analytics Research Team
-Date: 2026-02-14
+Author: Spandan Kewte
+Date: 2026-03-01
 """
 
 import numpy as np
@@ -41,6 +41,70 @@ class RouteState:
             return 'Stable'
 
 
+def build_route_states_from_play(play_tracking: pd.DataFrame, wr_id: int, db_id: int) -> List[RouteState]:
+    """
+    Build a temporal sequence of RouteState instances from BDB tracking frames.
+    
+    Args:
+        play_tracking: DataFrame containing frames for a single play
+        wr_id: NFL ID of the receiver
+        db_id: NFL ID of the primary coverage defender
+        
+    Returns:
+        List of RouteState objects ordered by frame.
+    """
+    states = []
+    
+    # Handle both nflId and nfl_id
+    id_col = 'nfl_id' if 'nfl_id' in play_tracking.columns else 'nflId'
+    frame_col = 'frame_id' if 'frame_id' in play_tracking.columns else 'frameId'
+    
+    frames = play_tracking[frame_col].unique()
+    frames.sort()
+    
+    wr_data = play_tracking[play_tracking[id_col] == wr_id].set_index(frame_col)
+    db_data = play_tracking[play_tracking[id_col] == db_id].set_index(frame_col)
+    
+    # BDB 2026 data lacks event col. Snap is usually first frame.
+    snap_frame = frames[0]
+    
+    prev_sep = None
+    
+    for frame in frames:
+        if frame not in wr_data.index or frame not in db_data.index:
+            continue
+            
+        wr = wr_data.loc[frame]
+        db = db_data.loc[frame]
+        
+        # Computable from (x, y, s, a, dir)
+        sep = np.hypot(wr['x'] - db['x'], wr['y'] - db['y'])
+        sep_vel = (sep - prev_sep) / 0.1 if prev_sep is not None else 0.0
+        prev_sep = sep
+        
+        # Directions
+        wr_dir_rad = np.radians(wr.get('dir', 0))
+        db_dir_rad = np.radians(db.get('dir', 0))
+        alignment = np.cos(wr_dir_rad) * np.cos(db_dir_rad) + np.sin(wr_dir_rad) * np.sin(db_dir_rad)
+        vector_mismatch = 1.0 - alignment
+        
+        state = RouteState(
+            frame_id=frame,
+            time_since_snap=(frame - snap_frame) * 0.1,
+            separation=float(sep),
+            separation_velocity=float(sep_vel),
+            wr_speed=float(wr.get('s', 0.0)),
+            db_speed=float(db.get('s', 0.0)),
+            vector_mismatch=float(vector_mismatch),
+            lean_efficiency=1.0, # Placeholder, needs PhysicsFeatureEngine
+            route_depth=float(wr['x'] - wr_data.loc[snap_frame]['x']) if snap_frame in wr_data.index else 0.0
+        )
+        states.append(state)
+        
+    return states
+
+
+
 class LiveProbabilityModel:
     """
     Estimates P(Completion | route state at frame t) in real-time.
@@ -68,16 +132,6 @@ class LiveProbabilityModel:
     def predict_completion_probability(self, state: RouteState) -> float:
         """
         Compute live completion probability at current frame.
-        
-        Parameters
-        ----------
-        state : RouteState
-            Current route execution state
-            
-        Returns
-        -------
-        prob : float
-            P(Completion) ∈ [0, 1]
         """
         # Logistic regression
         logit = (
@@ -97,6 +151,14 @@ class LiveProbabilityModel:
         
         self.prediction_history.append(prob)
         return prob
+
+    # --- Compatibility wrapper (legacy API expected by validation tests) ---
+    def compute_success_probability(self, state: RouteState, help_count: int = 0) -> float:
+        """Backward-compatible wrapper for `predict_completion_probability`.
+
+        Signature kept for older unit tests and external callers.
+        """
+        return self.predict_completion_probability(state)
     
     def predict_interception_risk(self, state: RouteState, help_count: int) -> float:
         """
@@ -184,22 +246,6 @@ class OptimalTimingFinder:
     ) -> Tuple[int, float, Dict]:
         """
         Search for frame with maximum expected EPA.
-        
-        Parameters
-        ----------
-        route_states : list of RouteState
-            Trajectory of route execution
-        help_count_series : list of int
-            Help defender count at each frame
-            
-        Returns
-        -------
-        optimal_frame : int
-            Best frame to throw
-        max_epa : float
-            Expected EPA at optimal frame
-        diagnostics : dict
-            Additional metrics for explanation
         """
         if not route_states:
             return 0, 0.0, {}
@@ -228,6 +274,20 @@ class OptimalTimingFinder:
         }
         
         return optimal_frame, max_epa, diagnostics
+
+    # --- Backwards-compatible alias expected by tests ---
+    def find_optimal_throw_window(
+        self,
+        route_states: List[RouteState],
+        help_count_series: List[int]
+    ) -> Tuple[int, float]:
+        """Return (optimal_frame, probability_at_optimal).
+
+        Older callers expect probability as the second return value.
+        """
+        optimal_frame, max_epa, diagnostics = self.find_optimal_release_frame(route_states, help_count_series)
+        prob_at_opt = diagnostics.get('prob_at_optimal', 0.0)
+        return optimal_frame, prob_at_opt
     
     def calculate_throw_urgency(
         self,
@@ -271,20 +331,6 @@ class UncertaintyQuantifier:
     ) -> Tuple[float, float]:
         """
         Compute confidence interval via bootstrap resampling.
-        
-        Parameters
-        ----------
-        predictions : list
-            Model predictions on validation set
-        n_bootstrap : int
-            Number of bootstrap samples
-        confidence : float
-            Confidence level (e.g., 0.90 for 90% CI)
-            
-        Returns
-        -------
-        lower, upper : float
-            Confidence interval bounds
         """
         if not predictions:
             return 0.0, 1.0
@@ -299,6 +345,11 @@ class UncertaintyQuantifier:
         upper = np.percentile(bootstrap_means, 100 * (1 - alpha / 2))
         
         return lower, upper
+
+    @staticmethod
+    def compute_total_uncertainty(epistemic: float, aleatoric: float) -> float:
+        """Compatibility helper returning scalar total uncertainty."""
+        return float(np.sqrt(epistemic ** 2 + aleatoric ** 2))
     
     @staticmethod
     def prediction_entropy(prob: float) -> float:

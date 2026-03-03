@@ -5,8 +5,8 @@ Player Archetypes & Matchup Intelligence
 Classify WRs and DBs into archetypes based on playing style,
 then model archetype-specific matchup advantages.
 
-Author: NFL Analytics Research Team
-Date: 2026-02-14
+Author: Spandan Kewte
+Date: 2026-03-01
 """
 
 import numpy as np
@@ -477,11 +477,24 @@ def generate_matchup_report(
     if advantage > 0.5:
         recommendations.append("High-value matchup; prioritize this route in game plan")
     
+    # Map advantage magnitude to numeric confidence (0-1) and label
+    abs_adv = abs(advantage)
+    if abs_adv > 0.5:
+        confidence_score = 0.90
+        confidence_label = 'High'
+    elif abs_adv > 0.25:
+        confidence_score = 0.75
+        confidence_label = 'Moderate'
+    else:
+        confidence_score = 0.55
+        confidence_label = 'Low'
+
     return {
         'expected_advantage_yards': advantage,
         'speed_differential': speed_diff,
         'agility_differential': agility_diff,
         'key_factors': key_factors,
         'recommendations': recommendations,
-        'confidence': 'High' if abs(advantage) > 0.4 else 'Moderate'
+        'confidence': confidence_score,
+        'confidence_label': confidence_label
     }

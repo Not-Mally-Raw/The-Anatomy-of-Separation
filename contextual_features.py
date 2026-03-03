@@ -5,8 +5,8 @@ Contextual Intelligence Module
 Extracts game situation, coverage shell, and pre-snap motion features
 to contextualize route performance beyond raw separation metrics.
 
-Author: NFL Analytics Research Team
-Date: 2026-02-14
+Author: Spandan Kewte
+Date: 2026-03-01
 """
 
 import numpy as np
@@ -26,24 +26,49 @@ class GameContext:
     score_differential: int
     field_position: float
     
+    @classmethod
+    def from_supplementary_row(cls, row: pd.Series) -> 'GameContext':
+        """Create GameContext directly from a BDB 2026 supplementary_data row."""
+        # Parse MM:SS clock to seconds
+        try:
+            m, s = str(row.get('game_clock', '00:00')).split(':')
+            time_remaining = int(m) * 60 + int(s)
+        except:
+            time_remaining = 0.0
+            
+        return cls(
+            down=int(row.get('down', 1)),
+            distance=int(row.get('yards_to_go', 10)),
+            quarter=int(row.get('quarter', 1)),
+            time_remaining=float(time_remaining),
+            score_differential=int(row.get('pre_snap_home_score', 0)) - int(row.get('pre_snap_visitor_score', 0)),
+            field_position=float(row.get('yardline_number', 50.0))
+        )
+    
     @property
     def leverage_index(self) -> float:
-        """Calculate play leverage based on game state."""
-        leverage = 1.0
+        """Normalized leverage index in [0, 1].
+
+        Combines down/distance urgency, field position and late-game pressure
+        into a single interpretable score used for weighting features.
+        """
+        # Down urgency: third/fourth down matters most
+        down_score = 1.0 if self.down >= 3 else 0.3
         
-        # Third/fourth down multiplier
-        if self.down >= 3:
-            leverage *= 1.5
+        # Field position (normalized: 0-1 where 100 is opponent endzone)
+        field_score = float(np.clip(self.field_position / 100.0, 0.0, 1.0))
         
-        # Red zone bonus
-        if self.field_position >= 80:
-            leverage *= 1.3
+        # Time/score pressure: highest when late and close
+        if self.quarter == 4:
+            time_score = 1.0 if (self.time_remaining <= 300 and abs(self.score_differential) <= 8) else 0.4
+        else:
+            time_score = 0.2
         
-        # Late-game situations
-        if self.quarter == 4 and abs(self.score_differential) <= 8:
-            leverage *= 1.4
+        # Weighted combination (sums to 1.0)
+        w_down, w_field, w_time = 0.45, 0.30, 0.25
+        leverage = w_down * down_score + w_field * field_score + w_time * time_score
         
-        return leverage
+        return float(np.clip(leverage, 0.0, 1.0))
     
     @property
     def expected_pass_rate(self) -> float:
@@ -178,40 +203,38 @@ class MotionAnalyzer:
     ) -> Optional[Dict]:
         """
         Identify and characterize pre-snap motion.
-        
-        Parameters
-        ----------
-        receiver_positions : DataFrame
-            Receiver tracking data with 'frame_id', 'x', 'y', 's'
-        snap_frame : int
-            Frame index of ball snap
-            
-        Returns
-        -------
-        motion_features : dict or None
-            Motion characteristics if detected, else None
+
+        Falls back to geometric inference since explicit flags aren't in BDB 2026.
         """
-        pre_snap = receiver_positions[receiver_positions['frame_id'] < snap_frame]
+        # Support both column namings for backward compatibility
+        if 'frame_id' in receiver_positions.columns:
+            frame_col = 'frame_id'
+        elif 'frameId' in receiver_positions.columns:
+            frame_col = 'frameId'
+        else:
+            # No frame column -> cannot detect pre-snap
+            return None
+
+        pre_snap = receiver_positions[receiver_positions[frame_col] < snap_frame]
         
         if len(pre_snap) < 5:
             return None
         
-        # Calculate displacement and velocity
-        displacement = np.hypot(
-            pre_snap['x'].iloc[-1] - pre_snap['x'].iloc[0],
-            pre_snap['y'].iloc[-1] - pre_snap['y'].iloc[0]
-        )
+        # Calculate displacement and velocity (tolerant to missing cols)
+        x0, x1 = pre_snap['x'].iloc[0], pre_snap['x'].iloc[-1]
+        y0, y1 = pre_snap['y'].iloc[0], pre_snap['y'].iloc[-1]
+        displacement = np.hypot(x1 - x0, y1 - y0)
         
-        avg_speed = pre_snap['s'].mean()
-        max_speed = pre_snap['s'].max()
+        avg_speed = pre_snap['s'].mean() if 's' in pre_snap.columns else 0.0
+        max_speed = pre_snap['s'].max() if 's' in pre_snap.columns else 0.0
         
         # Motion threshold
         if displacement < 2.0 and max_speed < 3.0:
             return None
         
         # Classify motion type
-        lateral_displacement = abs(pre_snap['y'].iloc[-1] - pre_snap['y'].iloc[0])
-        vertical_displacement = abs(pre_snap['x'].iloc[-1] - pre_snap['x'].iloc[0])
+        lateral_displacement = abs(y1 - y0)
+        vertical_displacement = abs(x1 - x0)
         
         if lateral_displacement > vertical_displacement:
             motion_type = 'Orbit' if lateral_displacement > 8 else 'Shift'
@@ -221,12 +244,12 @@ class MotionAnalyzer:
         return {
             'motion_detected': True,
             'motion_type': motion_type,
-            'displacement': displacement,
-            'avg_speed': avg_speed,
-            'max_speed': max_speed,
-            'duration_frames': len(pre_snap),
+            'displacement': float(displacement),
+            'avg_speed': float(avg_speed),
+            'max_speed': float(max_speed),
+            'duration_frames': int(len(pre_snap)),
         }
-    
+
     @staticmethod
     def measure_defensive_reaction(
         defenders_pre: pd.DataFrame,

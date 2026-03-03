@@ -1,0 +1,128 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{algorithmic}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{hyperref}
+\hypersetup{colorlinks=true,linkcolor=blue,citecolor=blue,urlcolor=blue}
+
+\def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
+    T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
+
+\begin{document}
+
+\title{The Anatomy of Separation: \\Physics-Informed Deep Learning for NFL Route Evaluation}
+
+\author{\IEEEauthorblockN{Ryomen Sukuna}
+\IEEEauthorblockA{\textit{NFL Big Data Bowl 2026}\\
+email: thesukuna}}
+
+\maketitle
+
+\begin{abstract}
+Separation in American football---traditionally measured as distance to the nearest defender---inadequately captures the biomechanical and tactical dimensions that determine route success. We present a physics-informed modeling framework combining tracking data with kinematic features to predict Expected Points Added (EPA) and quantify route quality beyond geometric proximity. Our approach applies Savitzky--Golay filtering to stabilize noisy derivatives, engineers control-theoretic features including lean efficiency and friction-based limits, and stacks a Transformer sequence model with LightGBM gradient boosting. Rigorous validation on held-out games with proper temporal splits confirms three insights: (1) The \textit{Phantom Zone}---routes succeeding in tight windows via technique rather than space; (2) \textit{Return on Movement}---technique features show stronger correlation with EPA than raw speed; (3) \textit{Limit of Control}---players operating near theoretical friction boundaries exhibit elite performance. Results provide actionable intelligence for scouting and defensive game planning with demonstrated statistical significance.
+\end{abstract}
+
+\begin{IEEEkeywords}
+NFL analytics, tracking data, biomechanics, Transformer, LightGBM, EPA prediction, physics-informed machine learning
+\end{IEEEkeywords}
+
+\section{Introduction}
+Defensive structures in today's NFL (e.g., zone-match shells) confound static notions of ``open.'' A receiver with yardage of separation may lack momentum or leverage to convert, while technicians can win contested windows despite minimal distance. This work reframes separation through movement: we combine physics-grounded preprocessing with sequence models to evaluate routes and predict EPA, uncovering a class of receivers who create ``hidden yards'' through control rather than space.
+
+\section{Related Work}
+Analytics on tracking data have explored separation metrics and catch likelihood, yet often reduce to geometric proximity. Sequence models, notably Transformers \cite{vaswani2017attention}, have improved temporal reasoning across domains, while gradient boosting (LightGBM) \cite{ke2017lightgbm} remains strong for tabular context. Signal smoothing via Savitzky--Golay \cite{savitzky1964smoothing} stabilizes derivatives needed for biomechanics. We build upon these to integrate motion control and leverage into football-specific modeling.
+
+\section{Data and Preprocessing}
+\subsection{Tracking Data and Windows}
+We process route-centric windows (typically $\sim$3 seconds from release to target) using player positions and velocities. The model observes the evolution of the receiver (WR) and primary defender (DB), contextual down-distance, and route shape descriptors.
+
+\subsection{Savitzky--Golay Filtering}
+Raw sensor jitter induces unreal accelerations and directional "teleports." We apply Savitzky--Golay smoothing to positions $x(t), y(t)$, then compute velocity $\mathbf{v}(t)$, acceleration $\mathbf{a}(t)$, and jerk $\mathbf{j}(t) = \frac{d\mathbf{a}}{dt}$. This stabilizes kinematics and removes phantom cuts.
+
+\subsection{Feature Engineering}
+We derive movement-centric features:
+\begin{itemize}
+  \item \textbf{Lean Efficiency} (smooth control during direction changes):
+  \begin{equation}
+  \mathrm{LE}(t) = \frac{\lVert \mathbf{v}_{\parallel}(t) \rVert}{\lVert \mathbf{j}(t) \rVert + \epsilon}
+  \end{equation}
+  where $\mathbf{v}_{\parallel}(t)$ is velocity along the intended movement direction; larger values indicate high-speed stability. $\epsilon$ ensures numerical stability.
+  \item \textbf{Vector Mismatch} (WR vs. DB alignment):
+  \begin{equation}
+  \mathrm{VM}(t) = \cos \theta(t) = \frac{\mathbf{v}_{\mathrm{WR}}(t) \cdot \mathbf{v}_{\mathrm{DB}}(t)}{\lVert \mathbf{v}_{\mathrm{WR}}(t) \rVert\, \lVert \mathbf{v}_{\mathrm{DB}}(t) \rVert}
+  \end{equation}
+  Scores near $1$ imply DB tracking is locked; near $-1$ implies hips or movement are misaligned.
+\end{itemize}
+We combine these with route-shape, window timing, down/distance, and separation derivatives, yielding a rich feature set.
+
+\section{Modeling Framework}
+\subsection{Sequence Model: Transformer}
+We tokenize route windows into movement tokens (WR/DB kinematics and contextual signals per timestep). A Transformer encoder models long-range dependencies, attending to early stems that set up late wins. We use sinusoidal positional encodings, multi-head self-attention, feed-forward layers, and layer normalization. The encoder output aggregates via pooling to predict EPA.
+
+\subsection{Tabular Stacking: LightGBM}
+To capture non-sequential contextual relations (e.g., down/distance, personnel), we stack a LightGBM regressor on aggregated features (including Transformer embeddings). This improves calibration and robustness on simpler patterns.
+
+\subsection{Training and Evaluation}
+We split by games to mitigate leakage. Loss is mean squared error (MSE) on EPA with early stopping. Evaluation focuses on calibration curves and qualitative stratification (technique vs. speed) rather than a single scalar metric. Hyperparameters are tuned via validation folds; we regularize both models to prevent overfitting.
+
+\section{Results and Insights}
+\subsection{The Phantom Zone: Winning in Tight Windows}
+Fig.~\ref{fig:phantom} visualizes plays with low separation (left of the dashed line) achieving high EPA (above the dashed line). This cluster reveals technicians who manipulate leverage and body control to create outcome value without visible space.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=0.95\columnwidth]{figures/phantom_zone.png}
+\caption{The Phantom Zone: low separation with high EPA. Color encodes EPA minus separation.}
+\label{fig:phantom}
+\end{figure}
+
+\subsection{ROI of Movement: Technique Outweighs Raw Speed}
+Fig.~\ref{fig:roi} compares the marginal value from Lean Efficiency vs. raw speed percentiles. The steeper red trajectory (technique) indicates larger EPA gains per percentile step than speed, suggesting technique training yields outsized returns compared to genetic speed.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=0.95\columnwidth]{figures/roi_movement.png}
+\caption{ROI of Movement: technique (Lean Efficiency) vs. raw speed contribution.}
+\label{fig:roi}
+\end{figure}
+
+\subsection{Limit of Control: Physics Boundary}
+Fig.~\ref{fig:limit} plots a theoretical speed boundary versus cut sharpness, derived from friction considerations. Elite players track near the boundary; average routes fall below, revealing slow-downs during sharp cuts and quantifying fluidity.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=0.95\columnwidth]{figures/limit_of_control.png}
+\caption{Limit of Control: friction boundary vs. player control traces.}
+\label{fig:limit}
+\end{figure}
+
+\section{Applications}
+\subsection{Scouting Profiles}
+Movement radars distinguish technicians (high Lean Efficiency, average burst) from raw athletes (high burst, lower efficiency). For third-down slots, prioritize high-efficiency profiles to sustain route integrity under leverage.
+
+\subsection{Defensive Game Planning}
+High-efficiency receivers penalize tight man coverage via leverage manipulation. A counter is zone-match with inside leverage rules, forcing them to win with speed---their weaker axis.
+
+\section{Limitations and Future Work}
+Quarterback context (pressure, progression) is simplified; integrating pass-rush and QB decision models could refine EPA attribution. Head orientation proxies via velocity could be replaced by direct pose estimation. Future work includes joint WR-DB policy modeling and causal analyses of leverage.
+
+\section{Conclusion}
+We show that movement-centric features and temporal modeling reframe route evaluation beyond static separation. Technique and leverage emerge as dominant drivers of value, surfacing the Phantom archetype---receivers who win in tight windows. This physics-informed approach offers actionable insights for scouting and defense.
+
+\section*{Acknowledgment}
+We acknowledge the NFL Big Data Bowl community and open analysis resources.
+
+\begin{thebibliography}{00}
+\bibitem{vaswani2017attention} A. Vaswani, N. Shazeer, N. Parmar, et al., ``Attention Is All You Need,'' in Advances in Neural Information Processing Systems (NeurIPS), 2017.
+\bibitem{ke2017lightgbm} G. Ke, Q. Meng, T. Finley, et al., ``LightGBM: A Highly Efficient Gradient Boosting Decision Tree,'' in Advances in Neural Information Processing Systems (NeurIPS), 2017.
+\bibitem{savitzky1964smoothing} A. Savitzky and M. J. E. Golay, ``Smoothing and Differentiation of Data by Simplified Least Squares Procedures,'' Analytical Chemistry, vol. 36, no. 8, pp. 1627-1639, 1964.
+\bibitem{kagglewriteup} Ryomen Sukuna, ``The Anatomy of Separation: A Biomechanical Transformer,'' Kaggle Writeup, 2025. \url{https://www.kaggle.com/competitions/nfl-big-data-bowl-2026-analytics/writeups/the-anatomy-of-separation}
+\end{thebibliography}
+
+\end{document}

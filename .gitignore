@@ -134,9 +134,13 @@ dmypy.json
 .AppleDouble
 .LSOverride
 
+# Credentials – never commit
+kaggle.json
+
 # NFL Data (too large for git)
 data/*.csv
 data/tracking_*.csv
+data/114239_nfl_competition_files_published_analytics_final/
 !data/.gitkeep
 
 # Model checkpoints (too large for git)
@@ -187,6 +191,10 @@ config_production.yaml
 # Docker
 .dockerignore
 docker-compose.override.yml
+
+# Node
+frontend/node_modules/
+node_modules/
 
 # Archives
 *.zip

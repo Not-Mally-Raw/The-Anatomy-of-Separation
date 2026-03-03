@@ -5,8 +5,8 @@ Coaching Outputs & Game Planning Tools
 Translate analytics into actionable game-day recommendations,
 route adjustments, and film study integration.
 
-Author: NFL Analytics Research Team
-Date: 2026-02-14
+Author: Spandan Kewte
+Date: 2026-03-01
 """
 
 import numpy as np
@@ -81,26 +81,9 @@ class GamePlanGenerator:
         db_archetype: str,
         top_n: int = 5
     ) -> List[RouteRecommendation]:
-        """
-        Recommend best routes for given situation/matchup.
-        
-        Parameters
-        ----------
-        situation : str
-            Down/distance (e.g., "3rd & 5-7")
-        coverage_shell : str
-            Expected coverage
-        wr_archetype : str
-            WR archetype
-        db_archetype : str
-            DB archetype
-        top_n : int
-            Number of recommendations
-            
-        Returns
-        -------
-        recommendations : list of RouteRecommendation
-            Sorted by expected value
+        """Recommend best routes for given situation/matchup.
+
+        (Primary implementation - kept for callers that use plural form.)
         """
         # Route concepts by archetype
         archetype_routes = {
@@ -163,6 +146,18 @@ class GamePlanGenerator:
         recommendations.sort(key=lambda x: x.success_probability, reverse=True)
         
         return recommendations[:top_n]
+
+    # --- Backwards-compatible single-route API expected by tests ---
+    def recommend_route(self, game_situation: Dict[str, int], wr_archetype: str, db_archetype: str) -> RouteRecommendation:
+        """Return top route recommendation for a structured game situation dict.
+
+        Example `game_situation`: {"down": 3, "distance": 7}
+        """
+        down = game_situation.get('down', 1)
+        distance = game_situation.get('distance', 10)
+        situation_str = f"{down}rd & {distance}" if down == 3 else f"{down}nd & {distance}" if down == 2 else f"{down}st & {distance}"
+        recs = self.recommend_routes(situation=situation_str, coverage_shell='Unknown', wr_archetype=wr_archetype, db_archetype=db_archetype, top_n=1)
+        return recs[0] if recs else RouteRecommendation(route_concept='N/A', situation=situation_str, target_defender=db_archetype, expected_separation=0.0, success_probability=0.0, reasoning='No data', priority='Low')
 
 
 class PreSnapReadGenerator:
@@ -232,21 +227,7 @@ class PreSnapReadGenerator:
         primary_coverage: str,
         secondary_coverage: str
     ) -> Dict[str, Any]:
-        """
-        Build decision tree for QB reads.
-        
-        Parameters
-        ----------
-        primary_coverage : str
-            Most likely coverage
-        secondary_coverage : str
-            Alternative coverage
-            
-        Returns
-        -------
-        tree : dict
-            Decision tree structure
-        """
+        """Build decision tree for QB reads."""
         primary_keys = PreSnapReadGenerator.get_keys_for_coverage(primary_coverage)
         secondary_keys = PreSnapReadGenerator.get_keys_for_coverage(secondary_coverage)
         
@@ -265,6 +246,14 @@ class PreSnapReadGenerator:
         }
         
         return tree
+
+    # --- Backwards-compatible alias used by tests ---
+    @staticmethod
+    def generate_read_tree(coverage_shell: str, primary_target: str, leverage_index: float = 0.5) -> List[str]:
+        """Return simple read progression list (legacy function name)."""
+        keys = PreSnapReadGenerator.get_keys_for_coverage(coverage_shell)
+        progression = [k.hot_route for k in keys] if keys else ['Check Secondary']
+        return progression
 
 
 class FilmStudyIntegration:
@@ -335,11 +324,22 @@ class FilmStudyIntegration:
             if tag_filter in tags
         ]
         
-        cutup = play_data[play_data['play_id'].isin(matching_plays)].copy()
+        # Support both 'play_id' and legacy 'playId' column names
+        if 'play_id' in play_data.columns:
+            id_col = 'play_id'
+        elif 'playId' in play_data.columns:
+            id_col = 'playId'
+        else:
+            id_col = None
+        
+        if id_col is None:
+            return pd.DataFrame()
+        
+        cutup = play_data[play_data[id_col].astype(str).isin([str(p) for p in matching_plays])].copy()
         
         # Add tags and notes columns
-        cutup['tags'] = cutup['play_id'].apply(lambda x: self.play_tags.get(x, []))
-        cutup['coach_note'] = cutup['play_id'].apply(lambda x: self.coach_notes.get(x, ''))
+        cutup['tags'] = cutup[id_col].astype(str).apply(lambda x: self.play_tags.get(x, []))
+        cutup['coach_note'] = cutup[id_col].astype(str).apply(lambda x: self.coach_notes.get(x, ''))
         
         return cutup
 

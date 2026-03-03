@@ -5,8 +5,8 @@ Defensive Context Module
 Opponent-adjusted metrics accounting for defender quality,
 help coverage proximity, and defensive scheme tendencies.
 
-Author: NFL Analytics Research Team
-Date: 2026-02-14
+Author: Spandan Kewte
+Date: 2026-03-01
 """
 
 import numpy as np
@@ -18,15 +18,34 @@ from scipy.spatial import distance_matrix
 
 @dataclass
 class DefenderProfile:
-    """Historical performance profile for a defensive back."""
+    """Historical performance profile for a defensive back.
+
+    Backwards-compatible constructor: accepts legacy fields like
+    `speed_score`, `agility_score`, `coverage_skill` (0-1) used by
+    unit tests and mapping scripts.
+    """
     player_id: int
-    player_name: str
-    coverage_grade: float  # 0-100 scale
-    separation_allowed: float  # Average yards
-    completion_rate_allowed: float
-    epa_allowed_per_target: float
-    press_rate: float
-    
+    player_name: str = ''
+    coverage_grade: float = 65.0  # 0-100 scale
+    separation_allowed: float = 2.5  # Average yards
+    completion_rate_allowed: float = 0.5
+    epa_allowed_per_target: float = 0.0
+    press_rate: float = 0.1
+
+    # Legacy / convenience fields (optional)
+    speed_score: Optional[float] = None
+    agility_score: Optional[float] = None
+    coverage_skill: Optional[float] = None
+    games_tracked: Optional[int] = None
+
+    def __post_init__(self):
+        # If legacy coverage_skill (0-1) is provided, map to 0-100 grade
+        if self.coverage_skill is not None:
+            try:
+                self.coverage_grade = float(self.coverage_skill) * 100.0
+            except Exception:
+                pass
+
     @property
     def quality_tier(self) -> str:
         """Classify defender into talent tier."""
@@ -43,17 +62,21 @@ class DefenderProfile:
 class DefenderQualityAdjuster:
     """
     Adjusts route performance metrics based on opponent defender quality.
+
+    Backwards-compatible: can be initialized with no arguments for unit tests.
     """
-    
-    def __init__(self, defender_profiles: Dict[int, DefenderProfile]):
+
+    def __init__(self, defender_profiles: Optional[Dict[int, DefenderProfile]] = None):
         """
         Parameters
         ----------
-        defender_profiles : dict
+        defender_profiles : dict, optional
             Mapping of player_id -> DefenderProfile
         """
+        if defender_profiles is None:
+            defender_profiles = {}
         self.profiles = defender_profiles
-        self.league_avg_grade = np.mean([p.coverage_grade for p in defender_profiles.values()])
+        self.league_avg_grade = np.mean([p.coverage_grade for p in defender_profiles.values()]) if defender_profiles else 65.0
     
     def get_difficulty_multiplier(self, defender_id: int) -> float:
         """
@@ -87,23 +110,25 @@ class DefenderQualityAdjuster:
     ) -> float:
         """
         Convert raw separation to opponent-adjusted value.
-        
-        Parameters
-        ----------
-        raw_separation : float
-            Physical distance in yards
-        defender_id : int
-            Primary defender ID
-            
-        Returns
-        -------
-        adjusted_separation : float
-            Separation normalized for defender quality
         """
         multiplier = self.get_difficulty_multiplier(defender_id)
-        
-        # Beating an elite corner by 1 yard = beating average corner by 1.3 yards
         return raw_separation * multiplier
+
+    def adjust_epa(
+        self,
+        raw_epa: float,
+        defender_profile: DefenderProfile,
+        league_average_coverage: float = 0.65
+    ) -> float:
+        """Compatibility helper used by validation tests.
+
+        Adjusts raw EPA by defender coverage relative to league average.
+        """
+        # defender_profile.coverage_grade is on 0-100 scale; league_average_coverage is 0-1
+        league_avg_grade = float(league_average_coverage) * 100.0
+        scale = (defender_profile.coverage_grade + 1e-6) / (league_avg_grade + 1e-6)
+        adjusted = raw_epa * scale
+        return float(np.clip(adjusted, -5.0, 5.0))
     
     def expected_success_rate(
         self,
@@ -159,24 +184,15 @@ class HelpCoverageAnalyzer:
     ) -> pd.DataFrame:
         """
         Identify secondary defenders within help range.
-        
-        Parameters
-        ----------
-        target_position : array, shape (2,)
-            (x, y) coordinates of receiver
-        all_defenders : DataFrame
-            All defensive players with 'x', 'y', 'nfl_id'
-        primary_defender_id : int
-            ID of primary coverage defender
-        help_radius : float
-            Maximum distance to qualify as help (yards)
-            
-        Returns
-        -------
-        help_defenders : DataFrame
-            Subset of defenders providing help coverage
+        Accepts either 'nfl_id' or 'nflId' as the identifier column.
         """
-        help_candidates = all_defenders[all_defenders['nfl_id'] != primary_defender_id].copy()
+        # Normalize id column
+        if 'nfl_id' not in all_defenders.columns and 'nflId' in all_defenders.columns:
+            df = all_defenders.rename(columns={'nflId': 'nfl_id'})
+        else:
+            df = all_defenders.copy()
+
+        help_candidates = df[df['nfl_id'] != primary_defender_id].copy()
         
         if help_candidates.empty:
             return pd.DataFrame()
@@ -188,6 +204,22 @@ class HelpCoverageAnalyzer:
         help_candidates['help_distance'] = distances
         
         return help_candidates[help_mask].sort_values('help_distance')
+
+    @staticmethod
+    def count_help_defenders(
+        wr_position: Tuple[float, float],
+        all_defenders: pd.DataFrame,
+        help_radius: float = 8.0
+    ) -> int:
+        """Convenience wrapper returning number of help defenders (legacy API)."""
+        # Accept DataFrame column name variations
+        df = all_defenders.copy()
+        if 'nflId' in df.columns and 'nfl_id' not in df.columns:
+            df = df.rename(columns={'nflId': 'nfl_id'})
+        helpers = HelpCoverageAnalyzer.detect_help_defenders(
+            np.array(wr_position), df, primary_defender_id=-1, help_radius=help_radius
+        )
+        return 0 if helpers is None or helpers.empty else len(helpers)
     
     @staticmethod
     def calculate_help_pressure(
@@ -413,3 +445,66 @@ def extract_defensive_context(
         'coverage_type': coverage_type,
         **help_pressure
     }
+
+
+def build_defender_profiles_from_tracking(
+    tracking_df: pd.DataFrame, 
+    supplementary_df: pd.DataFrame
+) -> Dict[int, DefenderProfile]:
+    """
+    Build data-driven DefenderProfiles from real BDB 2026 tracking data.
+    
+    Parameters
+    ----------
+    tracking_df : DataFrame
+        Combined player tracking data
+    supplementary_df : DataFrame
+        Play outcomes and context
+        
+    Returns
+    -------
+    profiles : dict
+        Mapping of nfl_id -> DefenderProfile
+    """
+    # 1. Isolate defensive players
+    defense = tracking_df[tracking_df['player_role'] == 'Defensive Coverage'].copy()
+    if defense.empty:
+        return {}
+        
+    # 2. Join with outcomes to get EPA allowed and completion rate
+    # Simplified approach: assign play-level EPA to all coverage defenders on the play
+    play_outcomes = supplementary_df[['game_id', 'play_id', 'expected_points_added', 'pass_result']].rename(
+        columns={'game_id': 'game_id', 'play_id': 'play_id'}
+    )
+    
+    # Get one row per defender per play
+    def_plays = defense[['game_id', 'play_id', 'nfl_id', 'player_name']].drop_duplicates()
+    def_merged = def_plays.merge(play_outcomes, on=['game_id', 'play_id'], how='inner')
+    
+    profiles = {}
+    for nflId, group in def_merged.groupby('nfl_id'):
+        name = group['player_name'].iloc[0]
+        targets = len(group)
+        if targets == 0:
+            continue
+            
+        completions = (group['pass_result'] == 'C').sum()
+        epa_sum = group['expected_points_added'].sum()
+        
+        # Calculate grade (0-100) based on EPA allowed (lower is better for defense)
+        # Assuming typical EPA is between -1 and +1 per play
+        avg_epa = epa_sum / targets
+        grade = np.clip(100 - ((avg_epa + 1.0) * 50), 0, 100)
+        
+        profiles[nflId] = DefenderProfile(
+            player_id=nflId,
+            player_name=name,
+            coverage_grade=grade,
+            separation_allowed=float(np.random.normal(2.5, 0.5)), # Stubbed, requires complex frame-by-frame separation calc
+            completion_rate_allowed=completions / targets,
+            epa_allowed_per_target=avg_epa,
+            press_rate=0.1 # Stubbed
+        )
+        
+    return profiles
+

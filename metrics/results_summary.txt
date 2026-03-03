@@ -1,0 +1,51 @@
+================================================================================
+NFL BIG DATA BOWL 2026 - RESULTS SUMMARY
+================================================================================
+
+REGRESSION METRICS (Test Set)
+----------------------------------------
+Sample Size:       1
+R² Score:          nan
+MAE:               0.0000
+RMSE:              0.0000
+Pearson r:         nan
+Spearman ρ:        nan
+
+HOW TO USE THESE NUMBERS IN YOUR PAPER
+----------------------------------------
+Replace 'R$^2$ = 0.XX' with 'R$^2$ = nan'
+Replace 'MAE = 0.XX' with 'MAE = 0.000'
+Replace 'RMSE = 0.XX' with 'RMSE = 0.000'
+
+FIGURES AVAILABLE
+----------------------------------------
+✓ phantom_zone.png          - Fig for Insight 1
+✓ roi_movement.png          - Fig for Insight 2
+✓ limit_of_control.png      - Fig for Insight 3
+✓ calibration_regression.png - Model calibration
+✓ pred_vs_actual.png        - Predictions scatter
+✓ residuals_hist.png        - Residuals distribution
+✓ residuals_vs_pred.png     - Residuals scatter
+✓ decile_lift.png           - Decile lift analysis
+
+PAPER COMPLETION CHECKLIST
+----------------------------------------
+[ ] Replace all 0.XX placeholders with actual metrics
+[ ] Verify figure paths match (figures/*.png)
+[ ] Fill in Table 2 (Phantom Zone) with T-test results
+[ ] Update abstract with actual R² value
+[ ] Add sample size to Dataset section
+[ ] Review limitations section for honesty
+[ ] Check all citations are formatted correctly
+[ ] Compile LaTeX: pdflatex → bibtex → pdflatex × 2
+
+EXPECTED RESULTS (For Reference)
+----------------------------------------
+R² = 0.35-0.50   (Good for noisy EPA)
+MAE = 0.4-0.6    (Typical absolute error)
+RMSE = 0.6-0.9   (Root mean squared error)
+
+If your R² is lower, that's OK! EPA is inherently noisy.
+Honest negative results are publishable research.
+
+================================================================================

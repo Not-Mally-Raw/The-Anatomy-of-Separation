@@ -8,8 +8,8 @@ Tests all production modules with synthetic data to verify:
 - Production engine functionality
 - End-to-end workflow execution
 
-Author: NFL Analytics Research Team
-Version: 2.0.0
+Author: Spandan Kewte
+Version: 1.0.0
 """
 
 import logging

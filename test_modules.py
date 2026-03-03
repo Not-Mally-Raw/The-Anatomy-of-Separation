@@ -413,8 +413,8 @@ try:
     for day in range(28):
         monitor.add_session(f"Day-{day}", 1000 + np.random.normal(0, 150))
     
-    acwr = monitor.compute_acwr()
-    print(f"  ✓ ACWR calculated: {acwr:.2f}")
+    acwr, alert = monitor.compute_acwr()
+    print(f"  ✓ ACWR calculated: {acwr:.2f} (alert: {alert})")
     
     if monitor.detect_spike():
         print(f"    ⚠️  Workload spike detected")

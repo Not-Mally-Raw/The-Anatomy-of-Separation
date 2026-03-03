@@ -5,8 +5,8 @@ Model Explainability & Interpretability
 SHAP values, feature attribution, uncertainty quantification, and
 actionable insights for coaches and analysts.
 
-Author: NFL Analytics Research Team
-Date: 2026-02-14
+Author: Spandan Kewte
+Date: 2026-03-01
 """
 
 import numpy as np
@@ -177,74 +177,54 @@ class UncertaintyDecomposer:
         predictions: List[float],
         n_bootstrap: int = 50
     ) -> float:
-        """
-        Model uncertainty (reducible with more data).
-        
-        Parameters
-        ----------
-        predictions : list
-            Ensemble predictions
-        n_bootstrap : int
-            Bootstrap samples
-            
-        Returns
-        -------
-        epistemic : float
-            Standard deviation of predictions
-        """
+        """Model uncertainty (standard deviation of ensemble predictions)."""
         if len(predictions) < 2:
             return 0.0
-        
-        return np.std(predictions)
+        return float(np.std(predictions))
     
     @staticmethod
     def aleatoric_uncertainty(
         probability: float,
         smoothing: float = 0.01
     ) -> float:
-        """
-        Data uncertainty (irreducible randomness).
-        
-        Uses entropy of Bernoulli distribution.
-        
-        Parameters
-        ----------
-        probability : float
-            Predicted probability
-        smoothing : float
-            Laplace smoothing
-            
-        Returns
-        -------
-        aleatoric : float
-            Entropy-based uncertainty
-        """
+        """Data uncertainty via Bernoulli entropy."""
         p = np.clip(probability, smoothing, 1 - smoothing)
         entropy = -p * np.log(p) - (1 - p) * np.log(1 - p)
-        return entropy
+        return float(entropy)
     
     @staticmethod
     def total_uncertainty(
         probability: float,
         ensemble_predictions: List[float]
     ) -> Dict[str, float]:
-        """
-        Decompose total uncertainty.
-        
-        Returns
-        -------
-        uncertainties : dict
-            epistemic, aleatoric, total
-        """
+        """Return decomposition dict containing epistemic, aleatoric and total."""
         epistemic = UncertaintyDecomposer.epistemic_uncertainty(ensemble_predictions)
         aleatoric = UncertaintyDecomposer.aleatoric_uncertainty(probability)
-        total = np.sqrt(epistemic**2 + aleatoric**2)
-        
+        total = float(np.sqrt(epistemic**2 + aleatoric**2))
         return {
             'epistemic': epistemic,
             'aleatoric': aleatoric,
             'total': total,
             'reducible_fraction': epistemic / total if total > 0 else 0.0
+        }
+
+    @staticmethod
+    def decompose_uncertainty(prediction: float, epistemic: float, aleatoric: float) -> Dict[str, float]:
+        """Compatibility method expected by validation tests.
+
+        Returns a small decomposition summary with percentages.
+        """
+        total = float(np.sqrt(epistemic**2 + aleatoric**2))
+        if total > 0:
+            epistemic_pct = float(epistemic / total)
+            aleatoric_pct = float(aleatoric / total)
+        else:
+            epistemic_pct = 0.0
+            aleatoric_pct = 0.0
+        return {
+            'total': total,
+            'epistemic_pct': epistemic_pct,
+            'aleatoric_pct': aleatoric_pct
         }
 
 
@@ -356,31 +336,40 @@ class ActionableInsights:
     
     @staticmethod
     def generate_coaching_tips(
-        attributions: List[FeatureAttribution],
-        counterfactual: Dict[str, Any],
-        top_n: int = 3
+        attributions: Optional[List[Any]] = None,
+        counterfactual: Optional[Dict[str, Any]] = None,
+        top_n: int = 3,
+        top_features: Optional[List[Dict[str, float]]] = None
     ) -> List[str]:
         """
         Generate actionable coaching recommendations.
-        
-        Parameters
-        ----------
-        attributions : list
-            Feature attributions
-        counterfactual : dict
-            What-if analysis
-        top_n : int
-            Number of tips to generate
-            
-        Returns
-        -------
-        tips : list of str
-            Coaching recommendations
+
+        Backwards-compatible: accepts either a list of FeatureAttribution objects,
+        a lightweight list of dicts, or the legacy `top_features` kwarg used in tests.
         """
-        tips = []
+        # Accept legacy `top_features` kwarg
+        if top_features is not None and attributions is None:
+            attributions = top_features
+
+        tips: List[str] = []
+        if attributions is None:
+            attributions = []
+        
+        # Normalize input (dicts -> FeatureAttribution-like)
+        normalized = []
+        for item in attributions:
+            if isinstance(item, FeatureAttribution):
+                normalized.append(item)
+            elif isinstance(item, dict):
+                normalized.append(FeatureAttribution(
+                    feature_name=item.get('feature', 'unknown'),
+                    value=item.get('value', 0.0),
+                    contribution=item.get('contribution', 0.0),
+                    percentile_rank=item.get('percentile', 50.0)
+                ))
         
         # Focus on negative contributors (areas to improve)
-        negative_attrs = [a for a in attributions if a.contribution < -0.05]
+        negative_attrs = [a for a in normalized if a.contribution < -0.05]
         negative_attrs.sort(key=lambda x: x.contribution)
         
         for attr in negative_attrs[:top_n]:
@@ -388,11 +377,12 @@ class ActionableInsights:
                 tip = ActionableInsights.FEATURE_COACHING_MAP[attr.feature_name]
                 tips.append(f"{tip} (currently {attr.percentile_rank:.0f}th percentile)")
         
-        # Add counterfactual suggestions
-        if counterfactual['feasibility'] == 'Actionable':
-            for feature, value in counterfactual['changes'].items():
+        # Add counterfactual suggestions if provided
+        if counterfactual and counterfactual.get('feasibility') == 'Actionable':
+            for feature, value in counterfactual.get('changes', {}).items():
                 if feature in ActionableInsights.FEATURE_COACHING_MAP:
-                    tip = f"Target {feature} = {value:.2f} to improve success rate by {counterfactual['improvement']:.1%}"
+                    improvement = counterfactual.get('improvement', 0.0)
+                    tip = f"Target {feature} = {value:.2f} to improve success rate by {improvement:.1%}"
                     tips.append(tip)
         
         return tips

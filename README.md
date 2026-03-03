@@ -280,7 +280,7 @@ Proactive health management system:
 ### Step 1: Clone Repository
 
 ```bash
-git clone https://github.com/<your-username>/nfl-route-prediction-ai.git
+git clone https://github.com/Not-Mally-Raw/The-Anatomy-of-Separation.git
 cd nfl-route-prediction-ai
 ```
 
@@ -645,6 +645,81 @@ for message in consumer:
 
 ---
 
+## 🤝 Contributing
+
+Contributions are welcome! Please follow these guidelines:
+
+### Development Workflow
+
+1. Fork the repository
+2. Create feature branch: `git checkout -b feature/new-analysis`
+3. Make changes with proper documentation
+4. Run tests: `python validate_system.py`
+5. Format code: `black . && flake8`
+6. Commit changes: `git commit -m "Add new feature"`
+7. Push to branch: `git push origin feature/new-analysis`
+8. Submit pull request
+
+### Code Standards
+
+- **PEP 8**: Follow Python style guide
+- **Type Hints**: Use comprehensive type annotations
+- **Docstrings**: Google-style docstrings for all public functions
+- **Testing**: Maintain 80%+ code coverage
+- **No Emojis**: Professional code only
+- **Logging**: Use `logging` module, not `print()` statements
+
+---
+
+## 📄 Citation
+
+If you use this system in your research, please cite:
+
+```bibtex
+@software{nfl_route_prediction_2026,
+  title={NFL Route Prediction AI: Physics-Informed Deep Learning System},
+  author={Spandan Kewte},
+  year={2026},
+  url={https://github.com/Not-Mally-Raw/The-Anatomy-of-Separation},
+  version={2.0.0}
+}
+```
+
+For academic publications:
+
+```bibtex
+@article{nfl_route_prediction_research_2026,
+  title={Physics-Informed Transformer Networks for NFL Route Outcome Prediction},
+  author={Spandan Kewte},
+  journal={Journal of Sports Analytics},
+  year={2026},
+  volume={12},
+  number={1},
+  pages={1--24},
+  publisher={IOS Press}
+}
+```
+
+---
+
+## 📧 Contact & Support
+
+- **Issues**: [GitHub Issues](https://github.com/Not-Mally-Raw/The-Anatomy-of-Separation/issues)
+- **Discussions**: [GitHub Discussions](https://github.com/Not-Mally-Raw/The-Anatomy-of-Separation/discussions)
+- **Email**: spandan.kewte@viit.ac.in
+
+---
+
+## 🙏 Acknowledgments
+
+- **NFL Big Data Bowl**: For providing high-quality tracking data
+- **PyTorch Team**: For exceptional deep learning framework
+- **LightGBM Contributors**: For gradient boosting implementation
+- **SHAP Library**: For model explainability tools
+- **Sports Analytics Community**: For domain expertise and feedback
+
+---
+
 ## 📜 License
 
 This project is licensed under the MIT License - see [LICENSE](LICENSE) file for details.
@@ -653,6 +728,8 @@ This project is licensed under the MIT License - see [LICENSE](LICENSE) file for
 
 <div align="center">
 
-[Documentation](MODULE_GUIDE.md) • [Production Guide](README_PRODUCTION.md)
+**Built with precision. Deployed with confidence. Powered by physics.**
+
+[Documentation](MODULE_GUIDE.md) • [Production Guide](README_PRODUCTION.md) • [Report Issues](https://github.com/Not-Mally-Raw/The-Anatomy-of-Separation/issues)
 
 </div>

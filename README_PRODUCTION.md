@@ -550,7 +550,7 @@ If you use this system in your research, please cite:
 ```bibtex
 @article{nfl-route-prediction-2024,
   title={Physics-Informed Deep Learning for NFL Route Outcome Prediction},
-  author={NFL Analytics Research Team},
+  author={Spandan Kewte},
   journal={Journal of Sports Analytics},
   year={2024},
   volume={10},

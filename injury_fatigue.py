@@ -5,8 +5,8 @@ Injury Risk & Fatigue Detection
 Biomechanical degradation signals, velocity decay tracking,
 and workload monitoring for player health analytics.
 
-Author: NFL Analytics Research Team
-Date: 2026-02-14
+Author: Spandan Kewte
+Date: 2026-03-01
 """
 
 import numpy as np
@@ -83,39 +83,40 @@ class VelocityDecayAnalyzer:
     def detect_decay(
         self,
         velocities: np.ndarray,
-        snap_numbers: np.ndarray
-    ) -> Dict[str, Any]:
+        snap_numbers_or_history,
+        threshold: float = 0.10
+    ):
         """
         Detect velocity decay pattern.
-        
-        Parameters
-        ----------
-        velocities : array
-            Max velocity per play
-        snap_numbers : array
-            Snap count per play
-            
-        Returns
-        -------
-        decay_analysis : dict
-            baseline, current, decay_rate, decay_pct
+
+        Backwards-compatible behavior:
+        - If second argument is an array of snap numbers -> returns dict (modern API)
+        - If second argument is a list/sequence of historical velocity arrays -> returns (decay_pct, flagged) (legacy tests expect this)
         """
-        baseline = self.compute_baseline(velocities)
+        # Legacy call: (current_velocities, historical_velocities, threshold=0.10)
+        if isinstance(snap_numbers_or_history, (list, tuple)) and len(snap_numbers_or_history) > 0 and isinstance(snap_numbers_or_history[0], (list, np.ndarray)):
+            historical = snap_numbers_or_history
+            # Baseline from historical series (mean of means)
+            baseline = float(np.mean([np.mean(h) for h in historical]))
+            current_avg = float(np.mean(velocities))
+            decay_pct = (baseline - current_avg) / baseline if baseline > 0 else 0.0
+            is_flagged = decay_pct >= float(threshold)
+            return float(decay_pct), bool(is_flagged)
         
+        # Modern signature: (velocities, snap_numbers)
+        snap_numbers = snap_numbers_or_history
+        baseline = self.compute_baseline(velocities)
         # Recent velocities (last 20%)
         recent_count = max(1, len(velocities) // 5)
         recent_vels = velocities[-recent_count:]
         current_avg = np.mean(recent_vels)
-        
         # Decay percentage
-        decay_pct = ((baseline - current_avg) / baseline) * 100
-        
+        decay_pct = ((baseline - current_avg) / baseline) * 100 if baseline > 0 else 0.0
         # Linear decay rate
         if len(velocities) > 3:
             decay_rate = np.polyfit(snap_numbers, velocities, 1)[0]
         else:
             decay_rate = 0.0
-        
         return {
             'baseline_velocity': baseline,
             'current_velocity': current_avg,
@@ -152,40 +153,49 @@ class BiomechanicalFlagDetector:
         jerk_values: np.ndarray,
         timestamps: np.ndarray
     ) -> List[Dict]:
-        """
-        Identify sudden jerk spikes (potential injury risk).
-        
-        Parameters
-        ----------
-        jerk_values : array
-            Jerk measurements
-        timestamps : array
-            Time of each measurement
-            
-        Returns
-        -------
-        spikes : list of dict
-            Detected spike events
-        """
-        # Z-score normalization
+        """Identify sudden jerk spikes (potential injury risk)."""
         z_scores = zscore(jerk_values)
-        
-        # Find peaks
-        spike_indices, properties = find_peaks(
-            z_scores,
-            height=BiomechanicalFlagDetector.JERK_SPIKE_THRESHOLD
-        )
-        
+        spike_indices, properties = find_peaks(z_scores, height=BiomechanicalFlagDetector.JERK_SPIKE_THRESHOLD)
         spikes = []
         for idx in spike_indices:
             spikes.append({
-                'timestamp': timestamps[idx],
-                'jerk_value': jerk_values[idx],
-                'z_score': z_scores[idx],
+                'timestamp': float(timestamps[idx]),
+                'jerk_value': float(jerk_values[idx]),
+                'z_score': float(z_scores[idx]),
                 'severity': 'High' if z_scores[idx] > 3.5 else 'Moderate'
             })
-        
         return spikes
+
+    @staticmethod
+    def detect_anomalies(
+        jerks: np.ndarray,
+        decelerations: np.ndarray,
+        jerk_threshold: float = 15.0,
+        decel_threshold: float = -8.0
+    ) -> List[Dict[str, Any]]:
+        """Compatibility method used by validation tests.
+
+        Returns a list of anomaly records combining jerk spikes and extreme
+        decelerations.
+        """
+        anomalies: List[Dict[str, Any]] = []
+        # Jerk spikes
+        try:
+            spikes = BiomechanicalFlagDetector.detect_jerk_spikes(jerks, np.arange(len(jerks)))
+            for s in spikes:
+                if s['jerk_value'] >= jerk_threshold or s['z_score'] >= (jerk_threshold / 6.0):
+                    anomalies.append({'type': 'jerk_spike', **s})
+        except Exception:
+            pass
+        # Extreme decelerations
+        decel_idxs = np.where(decelerations <= decel_threshold)[0]
+        for idx in decel_idxs:
+            anomalies.append({
+                'type': 'extreme_decel',
+                'index': int(idx),
+                'value': float(decelerations[idx])
+            })
+        return anomalies
     
     @staticmethod
     def detect_movement_asymmetry(
@@ -286,7 +296,7 @@ class WorkloadMonitor:
         self,
         acute_window: int = 7,
         chronic_window: int = 28
-    ) -> float:
+    ) -> Tuple[float, bool]:
         """
         Calculate Acute:Chronic Workload Ratio.
         
@@ -303,18 +313,21 @@ class WorkloadMonitor:
         -------
         acwr : float
             Acute workload / Chronic workload
+        alert : bool
+            True if ACWR > 1.5 (injury risk)
         """
         if len(self.daily_loads) < chronic_window:
-            return 1.0  # Insufficient data
+            return 1.0, False  # Insufficient data
         
         acute = np.mean(self.daily_loads[-acute_window:])
         chronic = np.mean(self.daily_loads[-chronic_window:])
         
         if chronic == 0:
-            return 1.0
+            return 1.0, False
         
         acwr = acute / chronic
-        return acwr
+        alert = acwr > 1.5  # Flag if exceeds injury risk threshold
+        return acwr, alert
     
     def detect_spike(
         self,
@@ -332,7 +345,7 @@ class WorkloadMonitor:
         -------
         spike_detected : bool
         """
-        acwr = self.compute_acwr()
+        acwr, alert = self.compute_acwr()
         return acwr > threshold
     
     def recommend_load_adjustment(self) -> str:
@@ -343,7 +356,7 @@ class WorkloadMonitor:
         -------
         recommendation : str
         """
-        acwr = self.compute_acwr()
+        acwr, alert = self.compute_acwr()
         
         if acwr > 1.8:
             return 'Critical: Reduce training volume by 30-40%'
@@ -415,7 +428,7 @@ class InjuryRiskAssessor:
             recommendations.append('Biomechanical assessment recommended')
         
         # Workload
-        acwr = self.workload_monitor.compute_acwr()
+        acwr, alert = self.workload_monitor.compute_acwr()
         workload_alert = acwr > 1.5
         if workload_alert:
             risk_factors.append(f"ACWR elevated: {acwr:.2f}")
@@ -510,7 +523,7 @@ def monitor_player_health(
         fatigue_signals.append(signal)
     
     # ACWR
-    acwr = workload_monitor.compute_acwr()
+    acwr, acwr_alert = workload_monitor.compute_acwr()
     
     return {
         'player_id': player_id,
@@ -533,7 +546,7 @@ def monitor_player_health(
         },
         'workload': {
             'acwr': acwr,
-            'alert': acwr > 1.5,
+            'alert': acwr_alert,
             'recommendation': workload_monitor.recommend_load_adjustment()
         },
         'fatigue_signals': [
